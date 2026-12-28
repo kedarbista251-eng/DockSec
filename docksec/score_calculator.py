@@ -6,9 +6,11 @@ identical inputs always produce an identical score, because a CI gate and a
 compliance report both depend on that number.
 """
 
+import os
 import re
 from typing import Dict
 from docksec.enums import Severity
+from docksec.findings import has_dockerfile_instructions
 from docksec.utils import get_custom_logger
 
 # Initialize logger
@@ -85,7 +87,8 @@ class SecurityScoreCalculator:
         dockerfile_content = self._read_dockerfile(results.get('dockerfile_path', ''))
         vulnerabilities = results.get('json_data', [])
         image_scan_skipped = results.get('image_scan', {}).get('skipped', False)
-        dockerfile_measured = self._dockerfile_was_scanned(results)
+        dockerfile_empty = self._dockerfile_is_empty(results, dockerfile_content)
+        dockerfile_measured = False if dockerfile_empty else self._dockerfile_was_scanned(results)
 
         # Dockerfile lint axis. Only scored when a Dockerfile was actually
         # linted: an unmeasured axis must not contribute a near-perfect score,
@@ -106,8 +109,12 @@ class SecurityScoreCalculator:
 
         # Configuration axis: Dockerfile instructions plus compose
         # misconfiguration findings, so a compose-only scan is still scored on
-        # its configuration rather than defaulting to a clean 100.
-        breakdown['configuration'] = self._calculate_config_score(results, dockerfile_content)
+        # its configuration rather than defaulting to a clean 100. An empty
+        # Dockerfile has no instructions to evaluate and must not earn 100.
+        if dockerfile_empty:
+            breakdown['configuration'] = None
+        else:
+            breakdown['configuration'] = self._calculate_config_score(results, dockerfile_content)
 
         # Weighted average over the axes that were actually measured. Weights
         # are renormalized across the measured set so an unmeasured axis is
@@ -142,6 +149,18 @@ class SecurityScoreCalculator:
         breakdown['overall'] = round(breakdown['overall'], 1)
         logger.info(f"Score breakdown: {breakdown}")
         return breakdown
+
+    @staticmethod
+    def _dockerfile_is_empty(results: Dict, dockerfile_content: str) -> bool:
+        """Whether the scanned Dockerfile exists on disk but has no instructions."""
+        if results.get('dockerfile_empty'):
+            return True
+        if results.get('scan_mode') == 'compose':
+            return False
+        path = results.get('dockerfile_path') or ''
+        if not path or path.startswith('N/A') or not os.path.isfile(path):
+            return False
+        return not has_dockerfile_instructions(dockerfile_content)
 
     @staticmethod
     def _dockerfile_was_scanned(results: Dict) -> bool:

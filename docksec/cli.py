@@ -599,8 +599,12 @@ def main() -> None:
             ai_file_type = "docker-compose file"
             ai_file_content = load_docker_file(docker_file_path=Path(args.compose))
         else:
+            from docksec.findings import has_dockerfile_instructions
+
             ai_file_type = "Dockerfile"
             ai_file_content = load_docker_file(docker_file_path=Path(args.dockerfile))
+            if ai_file_content and not has_dockerfile_instructions(ai_file_content):
+                ai_file_content = ""
 
         if not ai_file_content:
             output.error(f"No {ai_file_type} content found.")
@@ -843,6 +847,9 @@ def main() -> None:
             if unverified_images:
                 scan_ok = False
 
+            if results.get("dockerfile_empty"):
+                scan_ok = False
+
             # --incomplete-policy fail: a detection gap means findings may be
             # missing, so CI can choose to treat that as a failed scan rather
             # than a clean one.
@@ -877,6 +884,12 @@ def main() -> None:
                 output.error(
                     f"{len(unverified_images)} image signature(s) could not be "
                     f"checked: {', '.join(unverified_images)}."
+                )
+
+            if results.get("dockerfile_empty"):
+                output.error(
+                    f"Dockerfile '{results.get('dockerfile_path')}' is empty or "
+                    f"contains no instructions."
                 )
 
             # --update-baseline: snapshot current findings and skip gating.

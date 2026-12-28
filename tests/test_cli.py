@@ -1353,5 +1353,44 @@ class TestDockerfileOnlyNotice(unittest.TestCase):
         self.assertIn("Scanning the Dockerfile only", notices)
 
 
+class TestEmptyDockerfileCLI(unittest.TestCase):
+    """End-to-end CLI regression for empty and comment-only Dockerfiles (#393)."""
+
+    def test_empty_dockerfile_offline_exits_nonzero_with_zero_score_and_gap(self):
+        import io
+        from contextlib import redirect_stdout
+        from docksec.cli import main
+
+        for content in ("", "   \n\t\n", "# comment only\n"):
+            with self.subTest(content=content):
+                with tempfile.TemporaryDirectory() as tmp:
+                    dockerfile = os.path.join(tmp, "Dockerfile")
+                    with open(dockerfile, "w") as handle:
+                        handle.write(content)
+
+                    argv = [
+                        "docksec", dockerfile, "--offline", "--no-config",
+                        "--no-epss", "--no-kev", "--json", "--output-dir", tmp,
+                    ]
+                    buf = io.StringIO()
+                    with patch.object(sys, "argv", argv), \
+                            patch("docksec.docker_scanner.DockerSecurityScanner._check_tools", return_value=[]), \
+                            patch("docksec.output._console", None), \
+                            patch.dict("docksec.output._state"), \
+                            redirect_stdout(buf):
+                        with self.assertRaises(SystemExit) as ctx:
+                            main()
+
+                    self.assertEqual(ctx.exception.code, 3)
+                    payload = json.loads(buf.getvalue())
+                    scan_info = payload["scan_info"]
+                    self.assertEqual(scan_info["analysis_score"], 0.0)
+                    completeness = scan_info["completeness"]
+                    self.assertFalse(completeness["complete"])
+                    self.assertTrue(completeness["has_detection_gap"])
+                    codes = [g["code"] for g in completeness["gaps"]]
+                    self.assertIn("DOCKERFILE_EMPTY", codes)
+
+
 if __name__ == '__main__':
     unittest.main()

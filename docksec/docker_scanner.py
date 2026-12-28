@@ -959,22 +959,35 @@ class DockerSecurityScanner:
         if self.dockerfile_path:
             from docksec import findings as findings_mod
 
-            dockerfile_findings, dockerfile_errors = findings_mod.scan_dockerfile_findings(
-                self.dockerfile_path, offline=getattr(self, 'offline', False)
-            )
-            findings_mod.report(dockerfile_findings, dockerfile_errors)
-
-            results['json_data'].extend(dockerfile_findings)
-            results['dockerfile_findings'] = dockerfile_findings
-            results['dockerfile_scan_errors'] = dockerfile_errors
-            # `success` means "no issues found", preserving the existing
-            # contract that the score calculator and reports rely on.
-            results['dockerfile_scan']['success'] = not dockerfile_findings
-            results['dockerfile_scan']['output'] = findings_mod.summarize(dockerfile_findings)
-            results['dockerfile_scan']['skipped'] = False
-            if dockerfile_errors:
-                # A scanner that could not run is a failure; findings are not.
+            if findings_mod.is_empty_dockerfile(self.dockerfile_path):
+                message = (
+                    f"Dockerfile is empty or contains no instructions: {self.dockerfile_path}"
+                )
+                ui.warn(message)
+                results['dockerfile_empty'] = True
+                results['dockerfile_findings'] = []
+                results['dockerfile_scan_errors'] = []
+                results['dockerfile_scan']['success'] = False
+                results['dockerfile_scan']['output'] = message
+                results['dockerfile_scan']['skipped'] = True
                 scan_status = False
+            else:
+                dockerfile_findings, dockerfile_errors = findings_mod.scan_dockerfile_findings(
+                    self.dockerfile_path, offline=getattr(self, 'offline', False)
+                )
+                findings_mod.report(dockerfile_findings, dockerfile_errors)
+
+                results['json_data'].extend(dockerfile_findings)
+                results['dockerfile_findings'] = dockerfile_findings
+                results['dockerfile_scan_errors'] = dockerfile_errors
+                # `success` means "no issues found", preserving the existing
+                # contract that the score calculator and reports rely on.
+                results['dockerfile_scan']['success'] = not dockerfile_findings and not dockerfile_errors
+                results['dockerfile_scan']['output'] = findings_mod.summarize(dockerfile_findings)
+                results['dockerfile_scan']['skipped'] = False
+                if dockerfile_errors:
+                    # A scanner that could not run is a failure; findings are not.
+                    scan_status = False
         else:
             results['dockerfile_scan']['success'] = True
             results['dockerfile_scan']['output'] = "Skipped - No Dockerfile provided"

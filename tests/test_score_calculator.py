@@ -330,5 +330,32 @@ class TestSecretFileIndirection(unittest.TestCase):
                 self.assertTrue(self.scanner._is_secret_key(key))
 
 
+class TestEmptyDockerfileScoring(unittest.TestCase):
+    """An empty or comment-only Dockerfile must not score 100 (#393)."""
+
+    def setUp(self):
+        self.calc = SecurityScoreCalculator(skip_llm=True)
+
+    def test_empty_or_comment_only_dockerfile_scores_zero_with_no_measured_axes(self):
+        import tempfile
+
+        for content in ("", "   \n\n", "# comment only\n"):
+            with self.subTest(content=content):
+                with tempfile.NamedTemporaryFile("w", suffix="Dockerfile") as handle:
+                    handle.write(content)
+                    handle.flush()
+                    results = {
+                        "dockerfile_path": handle.name,
+                        "dockerfile_scan": {"success": True, "output": ""},
+                        "json_data": [],
+                        "image_scan": {"skipped": True},
+                    }
+                    breakdown = self.calc.get_score_breakdown(results)
+                self.assertEqual(breakdown["dockerfile"], 0.0)
+                self.assertEqual(breakdown["configuration"], 0.0)
+                self.assertEqual(breakdown["overall"], 0.0)
+                self.assertEqual(breakdown["measured_axes"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

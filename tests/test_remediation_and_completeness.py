@@ -380,5 +380,16 @@ class TestCompleteness(unittest.TestCase):
         self.assertIn("firewalls", note)
 
 
+    def test_empty_dockerfile_is_a_detection_gap(self):
+        record = completeness_mod.build({
+            "json_data": [],
+            "image_scan": {"skipped": True},
+            "dockerfile_empty": True,
+        })
+        self.assertFalse(record.is_complete)
+        self.assertTrue(record.has_detection_gap)
+        self.assertIn("DOCKERFILE_EMPTY", [gap["code"] for gap in record.gaps])
+
+
 if __name__ == "__main__":
     unittest.main()

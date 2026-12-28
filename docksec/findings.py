@@ -326,6 +326,29 @@ def run_trivy_config(dockerfile_path: str, offline: bool = False) -> Tuple[bool,
     return True, parse_trivy_config_json(stdout, dockerfile_path, basename), None
 
 
+def has_dockerfile_instructions(content: str) -> bool:
+    """Return True when Dockerfile content contains at least one instruction line.
+
+    Blank lines and comment lines (including parser directives) do not count as
+    instructions.
+    """
+    return any(
+        line.strip() and not line.strip().startswith("#")
+        for line in content.splitlines()
+    )
+
+
+def is_empty_dockerfile(dockerfile_path: Optional[str]) -> bool:
+    """Return True when dockerfile_path is an existing file with no instructions."""
+    if not dockerfile_path or not os.path.isfile(dockerfile_path):
+        return False
+    try:
+        with open(dockerfile_path, "r", encoding="utf-8", errors="ignore") as handle:
+            return not has_dockerfile_instructions(handle.read())
+    except OSError:
+        return False
+
+
 def scan_dockerfile_findings(
     dockerfile_path: str, offline: bool = False
 ) -> Tuple[List[Dict], List[str]]:
@@ -335,6 +358,9 @@ def scan_dockerfile_findings(
     coverage, not abort the run. The caller records them as detection gaps so
     the shortfall is reported rather than silently absorbed.
     """
+    if is_empty_dockerfile(dockerfile_path):
+        return [], [f"Dockerfile is empty or contains no instructions: {dockerfile_path}"]
+
     errors: List[str] = []
 
     hadolint_ok, hadolint_findings, hadolint_error = run_hadolint(dockerfile_path)
@@ -379,7 +405,8 @@ def report(findings: List[Dict], errors: List[str]) -> None:
     for error in errors:
         ui.warn(error)
     if not findings:
-        ui.success("No Dockerfile issues found.")
+        if not errors:
+            ui.success("No Dockerfile issues found.")
         return
     ui.info(summarize(findings))
     for finding in findings[:3]:

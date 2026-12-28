@@ -219,5 +219,46 @@ class TestSummary(unittest.TestCase):
         self.assertIn("HIGH: 2", text)
 
 
+class TestEmptyDockerfile(unittest.TestCase):
+    """An empty or comment-only Dockerfile has nothing to scan (#393)."""
+
+    def test_has_dockerfile_instructions(self):
+        from docksec.findings import has_dockerfile_instructions
+
+        for empty in ("", "   \n\t\n", "# comment\n# syntax=docker/dockerfile:1\n"):
+            with self.subTest(content=empty):
+                self.assertFalse(has_dockerfile_instructions(empty))
+
+        self.assertTrue(has_dockerfile_instructions("# comment\nFROM scratch\n"))
+
+    def test_scan_dockerfile_findings_reports_error_on_empty_file(self):
+        import tempfile
+        from unittest.mock import patch
+        from docksec.findings import scan_dockerfile_findings
+
+        for content in ("", "  \n", "# only a comment\n"):
+            with self.subTest(content=content):
+                with tempfile.NamedTemporaryFile("w", suffix="Dockerfile") as handle:
+                    handle.write(content)
+                    handle.flush()
+                    with patch("docksec.findings.run_hadolint") as mock_hado, \
+                            patch("docksec.findings.run_trivy_config") as mock_trivy:
+                        findings, errors = scan_dockerfile_findings(handle.name)
+                self.assertEqual(findings, [])
+                self.assertEqual(len(errors), 1)
+                self.assertIn("empty or contains no instructions", errors[0])
+                mock_hado.assert_not_called()
+                mock_trivy.assert_not_called()
+
+    def test_report_does_not_print_success_when_errors_occurred(self):
+        from unittest.mock import patch
+        from docksec.findings import report
+
+        with patch("docksec.findings.ui") as mock_ui:
+            report([], ["Dockerfile is empty or contains no instructions"])
+        mock_ui.warn.assert_called_once()
+        mock_ui.success.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

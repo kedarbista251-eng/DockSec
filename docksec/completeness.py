@@ -184,6 +184,12 @@ def build(
     """Derive the completeness record from a finished scan."""
     completeness = ScanCompleteness()
 
+    if results.get("dockerfile_empty"):
+        completeness.detection_gap(
+            "DOCKERFILE_EMPTY",
+            "Dockerfile is empty or contains no instructions; nothing was scanned.",
+        )
+
     for error in dockerfile_errors or []:
         completeness.detection_gap(
             "DOCKERFILE_SCANNER_FAILED",
