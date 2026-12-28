@@ -652,3 +652,50 @@ def test_plaintext_secret_env_detects_url_passwords(tmp_path, env_block, expecte
     assert bool(findings) is expected_finding
     if expected_finding:
         assert "hunter2" not in str(findings[0])
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "services: [unclosed",
+        "",
+        "   \n",
+        "- just-a-list\n",
+    ],
+)
+@pytest.mark.parametrize("policy", ["warn", "fail"])
+def test_cli_reports_malformed_or_empty_compose_as_gap_and_fails(
+    tmp_path, mocker, capsys, content, policy
+):
+    """Issue #414: malformed or empty compose files must report a detection gap,
+    score 0, and exit non-zero instead of scoring GOOD/EXCELLENT with exit 0."""
+    compose = tmp_path / "bad-compose.yml"
+    compose.write_text(content)
+    mocker.patch(
+        "docksec.docker_scanner.DockerSecurityScanner._check_tools",
+        return_value=[],
+    )
+    mocker.patch.dict("os.environ")
+    mocker.patch("docksec.output._console", None)
+    mocker.patch.dict("docksec.output._state")
+    argv = [
+        "docksec", "--compose", str(compose), "--offline", "--no-config",
+        "--no-epss", "--no-kev", "--json", "--fail-on", "LOW",
+        "--incomplete-policy", policy, "--output-dir", str(tmp_path),
+    ]
+    mocker.patch("sys.argv", argv)
+
+    exit_code = 0
+    try:
+        cli.main()
+    except SystemExit as exc:
+        exit_code = exc.code or 0
+
+    payload = json.loads(capsys.readouterr().out)
+    scan_info = payload["scan_info"]
+    completeness = scan_info["completeness"]
+    assert exit_code == 3
+    assert scan_info["analysis_score"] == 0.0
+    assert completeness["complete"] is False
+    assert completeness["has_detection_gap"] is True
+    assert any(g["code"] == "COMPOSE_PARSE_FAILED" for g in completeness["gaps"])

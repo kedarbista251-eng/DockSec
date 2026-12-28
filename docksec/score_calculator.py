@@ -85,7 +85,8 @@ class SecurityScoreCalculator:
         dockerfile_content = self._read_dockerfile(results.get('dockerfile_path', ''))
         vulnerabilities = results.get('json_data', [])
         image_scan_skipped = results.get('image_scan', {}).get('skipped', False)
-        dockerfile_measured = self._dockerfile_was_scanned(results)
+        compose_parse_failed = bool(results.get('compose_parse_error'))
+        dockerfile_measured = False if compose_parse_failed else self._dockerfile_was_scanned(results)
 
         # Dockerfile lint axis. Only scored when a Dockerfile was actually
         # linted: an unmeasured axis must not contribute a near-perfect score,
@@ -106,8 +107,12 @@ class SecurityScoreCalculator:
 
         # Configuration axis: Dockerfile instructions plus compose
         # misconfiguration findings, so a compose-only scan is still scored on
-        # its configuration rather than defaulting to a clean 100.
-        breakdown['configuration'] = self._calculate_config_score(results, dockerfile_content)
+        # its configuration rather than defaulting to a clean 100. A compose
+        # file that failed to parse was not analyzed and must not be scored.
+        if compose_parse_failed:
+            breakdown['configuration'] = None
+        else:
+            breakdown['configuration'] = self._calculate_config_score(results, dockerfile_content)
 
         # Weighted average over the axes that were actually measured. Weights
         # are renormalized across the measured set so an unmeasured axis is

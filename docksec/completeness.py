@@ -184,6 +184,13 @@ def build(
     """Derive the completeness record from a finished scan."""
     completeness = ScanCompleteness()
 
+    compose_parse_error = results.get("compose_parse_error")
+    if compose_parse_error:
+        completeness.detection_gap(
+            "COMPOSE_PARSE_FAILED",
+            f"Compose file could not be parsed ({compose_parse_error}); no services were scanned.",
+        )
+
     for error in dockerfile_errors or []:
         completeness.detection_gap(
             "DOCKERFILE_SCANNER_FAILED",

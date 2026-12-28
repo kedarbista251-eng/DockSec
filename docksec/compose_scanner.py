@@ -1,6 +1,6 @@
 import os
 import re
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 from pathlib import Path
 
 try:
@@ -31,17 +31,25 @@ class ComposeScanner:
         self.yaml.allow_duplicate_keys = True
         self.data = None
         self.findings = []
-        
+        self.parse_error: Optional[str] = None
+
     def parse(self) -> bool:
+        self.parse_error = None
         try:
             with open(self.compose_path, 'r') as f:
                 self.data = self.yaml.load(f)
+            if self.data is None:
+                self.parse_error = "Invalid compose file: file is empty"
+                logger.error(self.parse_error)
+                return False
             if not isinstance(self.data, dict):
-                logger.error("Invalid compose file: not a dictionary")
+                self.parse_error = "Invalid compose file: not a dictionary"
+                logger.error(self.parse_error)
                 return False
             return True
         except Exception as e:
-            logger.error(f"Failed to parse compose file: {e}")
+            self.parse_error = f"Failed to parse compose file: {e}"
+            logger.error(self.parse_error)
             return False
 
     def _add_finding(self, rule_id: str, severity: Severity, title: str, description: str, remediation: str, service: str, line: int):
@@ -459,16 +467,18 @@ class ComposeOrchestrator:
         
     def run_full_scan(self, severity: str = "CRITICAL,HIGH") -> Dict:
         if not self.scanner.parse():
+            error_msg = self.scanner.parse_error or "Failed to parse compose file"
             return {
-                'dockerfile_scan': {'success': False, 'output': "Failed to parse compose file", 'skipped': False},
+                'dockerfile_scan': {'success': False, 'output': error_msg, 'skipped': True},
                 'image_scan': {'success': False, 'output': None, 'skipped': True},
                 'json_data': [],
                 'timestamp': "",
                 'image_name': "N/A",
                 'dockerfile_path': self.compose_path,
                 'scan_mode': 'compose',
+                'compose_parse_error': error_msg,
                 'failed_services': [],
-                'total_services': 0
+                'total_services': 0,
             }
             
         compose_findings = self.scanner.scan()

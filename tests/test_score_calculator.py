@@ -330,5 +330,24 @@ class TestSecretFileIndirection(unittest.TestCase):
                 self.assertTrue(self.scanner._is_secret_key(key))
 
 
+class TestComposeParseFailureScoring(unittest.TestCase):
+    """A compose file that failed to parse must not earn a GOOD/EXCELLENT score (#414)."""
+
+    def test_unparseable_compose_scores_zero_with_no_measured_axes(self):
+        calc = SecurityScoreCalculator(skip_llm=True)
+        results = _results(
+            dockerfile_path="examples/compose/docker-compose-secure.yml",
+            dockerfile_skipped=True,
+            image_skipped=True,
+        )
+        results["scan_mode"] = "compose"
+        results["compose_parse_error"] = "Failed to parse compose file"
+        breakdown = calc.get_score_breakdown(results)
+        self.assertEqual(breakdown["overall"], 0.0)
+        self.assertEqual(breakdown["dockerfile"], 0.0)
+        self.assertEqual(breakdown["configuration"], 0.0)
+        self.assertEqual(breakdown["measured_axes"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

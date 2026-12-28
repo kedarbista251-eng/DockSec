@@ -289,7 +289,7 @@ def detect(compose_data: Optional[Dict], findings: Optional[List[Dict]] = None) 
     findings that combine, the path in order, and the single change that breaks
     it most effectively.
     """
-    if not compose_data:
+    if not isinstance(compose_data, dict) or not compose_data:
         return []
 
     services = compose_data.get("services") or {}

@@ -380,5 +380,16 @@ class TestCompleteness(unittest.TestCase):
         self.assertIn("firewalls", note)
 
 
+    def test_compose_parse_error_is_a_detection_gap(self):
+        record = completeness_mod.build({
+            "json_data": [],
+            "image_scan": {"skipped": True},
+            "compose_parse_error": "Invalid compose file: file is empty",
+        })
+        self.assertFalse(record.is_complete)
+        self.assertTrue(record.has_detection_gap)
+        self.assertIn("COMPOSE_PARSE_FAILED", [gap["code"] for gap in record.gaps])
+
+
 if __name__ == "__main__":
     unittest.main()

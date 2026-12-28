@@ -781,7 +781,7 @@ def main() -> None:
             # and without an API key. The AI pass ranks and explains them; it is
             # not load bearing for finding them.
             compose_data = None
-            if run_compose_analysis:
+            if run_compose_analysis and not results.get("compose_parse_error"):
                 from docksec import chains as chains_mod
                 compose_data = _load_compose_topology(args.compose)
                 detected = chains_mod.detect(compose_data, results.get("json_data"))
@@ -838,6 +838,10 @@ def main() -> None:
             failed_services = _failed_service_names(results.get("failed_services"))
             scan_ok = not failed_services
 
+            compose_parse_error = results.get("compose_parse_error")
+            if compose_parse_error:
+                scan_ok = False
+
             # The same goes for a signature check that was asked for and gave no
             # answer: a trust policy that could not be applied must not pass.
             if unverified_images:
@@ -861,6 +865,12 @@ def main() -> None:
                 fix_applied = _apply_autofix(output, args, results)
                 if fix_applied is False:
                     scan_ok = False
+
+            if compose_parse_error:
+                output.error(
+                    f"Compose file '{args.compose}' could not be parsed: "
+                    f"{compose_parse_error}"
+                )
 
             if failed_services:
                 total = results.get("total_services")
