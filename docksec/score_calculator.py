@@ -290,7 +290,7 @@ class SecurityScoreCalculator:
         if not dockerfile_content:
             return False
         credential_pattern = re.compile(
-            r'^\s*ENV\s+\S*(?:PASSWORD|SECRET|API_KEY|TOKEN|PASSWD|PRIVATE_KEY|AUTH_KEY|ACCESS_KEY)\S*'
+            r'^\s*ENV\s+[^\s=]*(?:PASSWORD|SECRET|API_KEY|TOKEN(?![A-Z])|PASSWD|PRIVATE_KEY|AUTH_KEY|ACCESS_KEY)[^\s=]*'
             r'\s*[=\s]\s*\S+',
             re.MULTILINE | re.IGNORECASE,
         )

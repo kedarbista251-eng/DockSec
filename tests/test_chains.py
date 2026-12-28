@@ -820,3 +820,31 @@ class TestPlaintextUrlCredentials(unittest.TestCase):
                     worker={"image": "worker:1", "environment": {"DATABASE_URL": url}},
                     db={"image": "postgres:16", **db},
                 ), [("chain-lateral-to-datastore", ["web", "db"])])
+
+    def test_non_credential_token_settings_do_not_trigger_credential_chains(self):
+        found = chains.detect(_stack({
+            "db": {
+                "image": "postgres:16",
+                "ports": ["5432:5432"],
+                "environment": {
+                    "MAX_TOKENS": "4096",
+                    "TOKENIZERS_PARALLELISM": "false",
+                },
+            }
+        }))
+        self.assertEqual(found, [])
+
+    def test_real_token_env_keys_still_trigger_credential_chains(self):
+        for key in ("API_TOKEN", "GITHUB_TOKEN", "TOKEN_VALUE"):
+            with self.subTest(key=key):
+                found = chains.detect(_stack({
+                    "db": {
+                        "image": "postgres:16",
+                        "ports": ["5432:5432"],
+                        "environment": {key: "secret123"},
+                    }
+                }))
+                self.assertEqual(
+                    [c["chain_id"] for c in found],
+                    ["chain-exposed-credentialed-datastore"],
+                )

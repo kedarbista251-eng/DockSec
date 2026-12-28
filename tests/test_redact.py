@@ -136,3 +136,17 @@ def test_leaves_quoted_pure_reference_alone():
 def test_has_url_password_reads_variables_like_compose(value, expected):
     """A variable with no literal default was reported as a password."""
     assert has_url_password(value) is expected
+
+
+def test_does_not_redact_non_credential_token_settings():
+    content = (
+        "FROM python:3.12-slim\n"
+        "ENV MAX_TOKENS=4096\n"
+        "ENV TOKENIZERS_PARALLELISM=false\n"
+        "ENV API_TOKEN=secret123\n"
+    )
+    redacted, count = redact_content(content)
+    assert count == 1
+    assert "MAX_TOKENS=4096" in redacted
+    assert "TOKENIZERS_PARALLELISM=false" in redacted
+    assert f"API_TOKEN={REDACTED}" in redacted

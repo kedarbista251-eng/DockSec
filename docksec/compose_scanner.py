@@ -231,11 +231,16 @@ class ComposeScanner:
     # so flagging it penalizes teams for doing the right thing.
     _SECRET_INDIRECTION_SUFFIXES = ('_file', '_path', '_filepath')
 
+    _SECRET_KEY_PATTERN = re.compile(
+        r'password|secret|token(?![a-z])|api_key|private_key|private-key',
+        re.IGNORECASE,
+    )
+
     def _is_secret_key(self, key: str) -> bool:
         key = str(key).lower()
         if key.endswith(self._SECRET_INDIRECTION_SUFFIXES):
             return False
-        return any(s in key for s in ['password', 'secret', 'token', 'api_key', 'private_key', 'private-key'])
+        return bool(self._SECRET_KEY_PATTERN.search(key))
 
     # Ports whose exposure on all interfaces is a real risk signal: remote
     # admin, databases, caches, message brokers, the Docker API itself, and

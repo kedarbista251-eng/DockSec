@@ -18,7 +18,7 @@ REDACTED = "[REDACTED-BY-DOCKSEC]"
 
 # Key names that suggest the assigned value is a secret.
 _SECRET_KEY = re.compile(
-    r"(password|passwd|pwd|secret|token|api[_-]?key|apikey|access[_-]?key|"
+    r"(password|passwd|pwd|secret|token(?![a-z])|api[_-]?key|apikey|access[_-]?key|"
     r"private[_-]?key|credential|auth)",
     re.IGNORECASE,
 )

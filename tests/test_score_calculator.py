@@ -325,9 +325,70 @@ class TestSecretFileIndirection(unittest.TestCase):
                 self.assertFalse(self.scanner._is_secret_key(key))
 
     def test_plain_secret_keys_are_still_flagged(self):
-        for key in ("POSTGRES_PASSWORD", "DB_PASSWORD", "API_KEY", "AUTH_TOKEN"):
+        for key in ("POSTGRES_PASSWORD", "DB_PASSWORD", "API_KEY", "AUTH_TOKEN", "TOKEN_VALUE"):
             with self.subTest(key=key):
                 self.assertTrue(self.scanner._is_secret_key(key))
+
+    def test_non_credential_token_settings_are_not_flagged(self):
+        for key in ("MAX_TOKENS", "TOKENIZERS_PARALLELISM"):
+            with self.subTest(key=key):
+                self.assertFalse(self.scanner._is_secret_key(key))
+
+
+class TestDockerfileCredentialDetection(unittest.TestCase):
+    """Non-secret AI settings like MAX_TOKENS and TOKENIZERS_PARALLELISM must
+    not trigger the exposed-credential deduction or cap the score at 20 (#427)."""
+
+    def setUp(self):
+        self.calc = SecurityScoreCalculator(skip_llm=True)
+
+    def _dockerfile(self, env_line):
+        return (
+            "FROM python:3.12.8-slim\n"
+            f"{env_line}\n"
+            "WORKDIR /app\n"
+            "USER appuser\n"
+            'HEALTHCHECK CMD python -c "import app"\n'
+            'CMD ["python", "app.py"]\n'
+        )
+
+    def test_non_credential_token_env_vars_do_not_trigger_credential_cap(self):
+        import tempfile
+
+        baseline_content = self._dockerfile("ENV APP_MODE=prod")
+        for env_line in (
+            "ENV MAX_TOKENS=4096",
+            "ENV MAX_TOKENS 4096",
+            "ENV TOKENIZERS_PARALLELISM=false",
+            "ENV TOKENIZERS_PARALLELISM false",
+        ):
+            with self.subTest(env_line=env_line):
+                content = self._dockerfile(env_line)
+                self.assertFalse(self.calc._has_exposed_credentials(content))
+                with tempfile.NamedTemporaryFile("w", suffix="Dockerfile") as base_f, \
+                        tempfile.NamedTemporaryFile("w", suffix="Dockerfile") as test_f:
+                    base_f.write(baseline_content)
+                    base_f.flush()
+                    test_f.write(content)
+                    test_f.flush()
+                    base_score = self.calc.get_score_breakdown(
+                        _results(dockerfile_path=base_f.name, dockerfile_skipped=False)
+                    )["overall"]
+                    test_score = self.calc.get_score_breakdown(
+                        _results(dockerfile_path=test_f.name, dockerfile_skipped=False)
+                    )["overall"]
+                self.assertEqual(test_score, base_score)
+
+    def test_real_token_and_password_env_vars_still_cap_at_20(self):
+        for env_line in (
+            "ENV API_TOKEN=secret123",
+            "ENV GITHUB_TOKEN ghp_example",
+            "ENV TOKEN_VALUE=secret123",
+            "ENV DB_PASSWORD=hunter2",
+        ):
+            with self.subTest(env_line=env_line):
+                content = self._dockerfile(env_line)
+                self.assertTrue(self.calc._has_exposed_credentials(content))
 
 
 if __name__ == "__main__":

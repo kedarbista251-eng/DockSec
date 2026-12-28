@@ -652,3 +652,34 @@ def test_plaintext_secret_env_detects_url_passwords(tmp_path, env_block, expecte
     assert bool(findings) is expected_finding
     if expected_finding:
         assert "hunter2" not in str(findings[0])
+
+
+@pytest.mark.parametrize(
+    ("env_block", "expected_finding"),
+    [
+        ('MAX_TOKENS: "4096"', False),
+        ("- MAX_TOKENS=4096", False),
+        ('TOKENIZERS_PARALLELISM: "false"', False),
+        ("- TOKENIZERS_PARALLELISM=false", False),
+        ("API_TOKEN: secret123", True),
+        ("GITHUB_TOKEN: secret123", True),
+        ("TOKEN_VALUE: secret123", True),
+        ("- AUTH_TOKEN=secret123", True),
+    ],
+)
+def test_plaintext_secret_env_ignores_non_credential_token_settings(
+    tmp_path, env_block, expected_finding
+):
+    """Issue #427: MAX_TOKENS and TOKENIZERS_PARALLELISM are settings, not credentials."""
+    compose = tmp_path / "docker-compose.yml"
+    compose.write_text(
+        f"services:\n  app:\n    image: app:1.0\n    environment:\n      {env_block}\n"
+    )
+
+    scanner = ComposeScanner(str(compose))
+    assert scanner.parse() is True
+    findings = [
+        f for f in scanner.scan()
+        if f["VulnerabilityID"] == "compose-plaintext-secret-env"
+    ]
+    assert bool(findings) is expected_finding

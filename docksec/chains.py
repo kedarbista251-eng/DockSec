@@ -18,6 +18,7 @@ bearing for the detection itself.
 """
 
 import posixpath
+import re
 from typing import Dict, List, Optional, Tuple
 
 from docksec.enums import Severity
@@ -53,6 +54,13 @@ UNAUTHENTICATED_SERVICE_PORTS = {6006, 7860, 8265, 8888, 11434}
 # Environment keys that name a credential rather than a path to one.
 CREDENTIAL_KEY_HINTS = ("password", "passwd", "secret", "token", "api_key",
                         "apikey", "access_key", "private_key", "auth")
+_CREDENTIAL_KEY_PATTERN = re.compile(
+    "|".join(
+        r"token(?![a-z])" if hint == "token" else re.escape(hint)
+        for hint in CREDENTIAL_KEY_HINTS
+    ),
+    re.IGNORECASE,
+)
 
 LOCAL_ADDRESSES = {"127.0.0.1", "localhost", "::1"}
 
@@ -116,7 +124,7 @@ def _is_credential_key(key: str) -> bool:
     lowered = key.lower()
     if lowered.endswith(("_file", "_path", "_filepath")):
         return False
-    return any(hint in lowered for hint in CREDENTIAL_KEY_HINTS)
+    return bool(_CREDENTIAL_KEY_PATTERN.search(lowered))
 
 
 def _plaintext_credentials(config: Dict) -> List[str]:
